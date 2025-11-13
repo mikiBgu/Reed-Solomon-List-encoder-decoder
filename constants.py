@@ -1,0 +1,3 @@
+MSG_LEN = 4
+TOTAL_LEN = 6
+EVAL_POINTS = [-1,0,1,2,3,4]
