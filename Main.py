@@ -8,8 +8,8 @@ def main():
     field = GF256()
     
     # PARAMETERS ARE NOW FULLY CHANGEABLE
-    message_text = "Hello world Ron eliaz"
-    num_errors = 10  # Try changing this to 2, 5, or 8!
+    message_text = "Hello world"
+    num_errors = 2  # Try changing this to 2, 5, or 8!
     
     K = len(message_text)
     N = K + (2 * num_errors)
