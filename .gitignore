@@ -1,1 +1,4 @@
 __pycache__/
+.vscode/
+decoding_output.txt
+fast_output.txt

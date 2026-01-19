@@ -1,23 +1,35 @@
+import random
+from galois_field import GF256
+from polynomial import Polynomial
 from encoder import Encoder
 from decoder import Decoder
 
-
-def main() -> None:
-    """Simple test harness for the Polynomial class."""
-    print("Polynomial class test:")
-    e = Encoder([2,3,-5,1])  # Represents 1 + 2x + 3x²
-    print(f"p(x) = {e.polynomial}")
-    outWord = e.codeWord()
-    print(f"Code Word: {outWord}")
-    decoder = Decoder([-7,2,6,-4,-7,-2])
-    subsets = decoder.generate_subsets()
-
-    print("All subsets:\n")
-    for i, (pts, vals) in enumerate(subsets, 1):
-        print(f"{i:2d}. points = {pts}, values = {vals}")
-
-    decoder.decode()
+def main():
+    field = GF256()
     
+    # PARAMETERS ARE NOW FULLY CHANGEABLE
+    message_text = "Hello world Ron eliaz"
+    num_errors = 10  # Try changing this to 2, 5, or 8!
+    
+    K = len(message_text)
+    N = K + (2 * num_errors)
+    EVAL_POINTS = list(range(N))
+    
+    # 1. Encode
+    poly = Polynomial.from_string(message_text, field)
+    encoder = Encoder(poly.coeffs, field, EVAL_POINTS)
+    codeword = encoder.codeword
+
+    # 2. Corrupt
+    received = list(codeword)
+    error_idx = random.sample(range(N), num_errors)
+    for i in error_idx:
+        received[i] = field.add(received[i], random.randint(1, 255))
+
+    # 3. Decode (Fast)
+    decoder = Decoder(received, field, N, K, EVAL_POINTS)
+    decoder.decode_to_file("fast_output.txt")
+    print(f"Decoding finished for N={N}, K={K}. Results in fast_output.txt")
 
 if __name__ == "__main__":
     main()

@@ -1,70 +1,52 @@
+import random
+import math
 from itertools import combinations
-from typing import List, Tuple, Union
-from constants import MSG_LEN, TOTAL_LEN, EVAL_POINTS
 from collections import Counter
 
-def lagrange_interpolation(points: List[Union[int, float]], values: List[Union[int, float]]):
-    """
-    Constructs the Lagrange interpolation polynomial coefficients (as a list).
-    Polynomial is represented as [a0, a1, ..., an], meaning:
-        P(x) = a0 + a1*x + a2*x^2 + ...
-    """
+limit = 20000
+
+def gf_lagrange(points, values, field):
     n = len(points)
-    coeffs = [0.0 for _ in range(n)]
-
+    poly_acc = [0] * n
     for i in range(n):
-        # Basis polynomial Li(x)
-        basis = [1.0]
-        denom = 1.0
-        xi, yi = points[i], values[i]
-
+        basis, denom = [1], 1
         for j in range(n):
-            if i == j:
-                continue
-            xj = points[j]
-            denom *= (xi - xj)
-
-            # Multiply current basis by (x - xj)
-            basis = [0.0] + basis  # shift (multiply by x)
-            for k in range(len(basis)-1):
-                basis[k] -= xj * basis[k+1]
-
-        # Normalize and add scaled basis to coeffs
-        basis = [b * (yi / denom) for b in basis]
-        for k in range(n):
-            coeffs[k] += basis[k]
-
-    # Round small numerical errors
-    coeffs = [round(c, 6) for c in coeffs]
-    return tuple(coeffs)  # tuple so it can be hashed
+            if i == j: continue
+            new_basis = [0] * (len(basis) + 1)
+            for k, c in enumerate(basis):
+                new_basis[k+1] = field.add(new_basis[k+1], c)
+                new_basis[k] = field.add(new_basis[k], field.mul(c, points[j]))
+            basis, denom = new_basis, field.mul(denom, field.add(points[i], points[j]))
+        scale = field.div(values[i], denom)
+        for k, c in enumerate(basis):
+            if k < n: poly_acc[k] = field.add(poly_acc[k], field.mul(c, scale))
+    return tuple(poly_acc)
 
 class Decoder:
-    def __init__(self, codeword: List[Union[int, float]]):
-        self.codeword = codeword
+    def __init__(self, codeword, field, n, k, eval_points):
+        self.codeword, self.field, self.n, self.k, self.eval_points = codeword, field, n, k, eval_points
 
-    def generate_subsets(self) -> List[Tuple[List[int], List[int]]]:
-        if len(self.codeword) != len(EVAL_POINTS):
-            raise ValueError("Points and words must have the same length.")
-        if MSG_LEN > len(self.codeword):
-            raise ValueError("Subset length cannot exceed total number of points.")
-
-        result = []
-        for indices in combinations(range(len(self.codeword)), MSG_LEN):
-            sub_points = [EVAL_POINTS[i] for i in indices]
-            sub_words = [self.codeword[i] for i in indices]
-            result.append((sub_points, sub_words))
-        return result
-
-    def decode(self):
-        subsets = self.generate_subsets()
+    def decode_to_file(self, filename):
         counter = Counter()
-
-        for points, words in subsets:
-            coeffs = lagrange_interpolation(points, words)
-            counter[coeffs] += 1
-
-        # Print results sorted by frequency
-        for poly, count in counter.most_common():
-            print(f"{poly} → {count} times")
-
-        return counter
+        total_combos = math.comb(self.n, self.k)
+        
+        # SPEED OPTIMIZATION: 
+        # If combinations are > 2000, we sample. This is much faster.
+        if total_combos > limit:
+            print(f"Large problem detected ({total_combos} combinations). Using randomized sampling...")
+            indices_list = list(range(self.n))
+            for _ in range(limit):
+                subset = random.sample(indices_list, self.k)
+                pts = [self.eval_points[i] for i in subset]
+                vals = [self.codeword[i] for i in subset]
+                counter[gf_lagrange(pts, vals, self.field)] += 1
+        else:
+            for indices in combinations(range(self.n), self.k):
+                pts = [self.eval_points[i] for i in indices]
+                vals = [self.codeword[i] for i in indices]
+                counter[gf_lagrange(pts, vals, self.field)] += 1
+        
+        with open(filename, "w", encoding='utf-8') as f:
+            for coeffs, count in counter.most_common(20):
+                msg = "".join(chr(int(c)) for c in coeffs)
+                f.write(f"Confidence: {count} | Decoded: {msg}\n")
