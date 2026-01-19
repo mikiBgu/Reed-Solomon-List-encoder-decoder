@@ -1,20 +1,22 @@
-# Define the compiler
+# Define the compiler and flags
 CXX = g++
+CXXFLAGS = -Wall -Wextra -std=c++17 -O3
 
-# Define compiler flags (optional but recommended)
-# -Wall enables all compiler's warning messages
-CXXFLAGS = -Wall -g
+# Define the output directory and target name
+BIN_DIR = bin
+TARGET = $(BIN_DIR)/rs_codec
 
-# The build target (the name of your executable)
-TARGET = hello
+# Source files
+SRCS = main.cpp
 
-# The default rule to build the program
+# Default rule
 all: $(TARGET)
 
-$(TARGET): main.cpp
-	mkdir -p bin
-	$(CXX) $(CXXFLAGS) -o bin/$(TARGET) main.cpp
+# Rule to build the executable
+$(TARGET): $(SRCS)
+	@mkdir -p $(BIN_DIR)
+	$(CXX) $(CXXFLAGS) -o $(TARGET) $(SRCS)
 
-# A rule to clean up the directory
+# Rule to clean up the bin directory
 clean:
-	rm -f $(TARGET)
+	rm -rf $(BIN_DIR)
