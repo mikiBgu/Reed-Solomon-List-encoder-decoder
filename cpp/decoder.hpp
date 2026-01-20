@@ -1,6 +1,8 @@
 #ifndef DECODER_HPP
 #define DECODER_HPP
 
+#define INTER_LIMIT 5000
+
 #include "gf256.hpp"
 #include <vector>
 #include <string>
@@ -17,8 +19,6 @@ private:
     const GF256& field;
     int n, k;
     std::vector<uint8_t> eval_points;
-    const int sampling_limit = 1000000;
-    const int block_limit = 5000;
 
     // Helper: GF256 Lagrange Interpolation
     // Returns the coefficients of the polynomial passing through (pts, vals)
@@ -56,57 +56,7 @@ private:
 public:
     Decoder(const std::vector<uint8_t>& cw, const GF256& f, int n_val, int k_val, const std::vector<uint8_t>& pts)
         : codeword(cw), field(f), n(n_val), k(k_val), eval_points(pts) {}
-
-    void decode_to_file(const std::string& filename) {
-        // Map to store: [Polynomial Coefficients] -> [Frequency Count]
-        std::map<std::vector<uint8_t>, int> counter;
         
-        std::random_device rd;
-        std::mt19937 g(rd());
-        std::vector<int> indices(n);
-        std::iota(indices.begin(), indices.end(), 0);
-
-        std::cout << "Starting C++ Randomized List Decoding..." << std::endl;
-
-        for (int i = 0; i < block_limit; ++i) {
-            std::shuffle(indices.begin(), indices.end(), g);
-            
-            std::vector<uint8_t> pts_subset, vals_subset;
-            for (int j = 0; j < k; ++j) {
-                pts_subset.push_back(eval_points[indices[j]]);
-                vals_subset.push_back(codeword[indices[j]]);
-            }
-            
-            counter[gf_lagrange(pts_subset, vals_subset)]++;
-        }
-
-        // Sort results by confidence (frequency)
-        std::vector<std::pair<std::vector<uint8_t>, int>> sorted_results(counter.begin(), counter.end());
-        std::sort(sorted_results.begin(), sorted_results.end(), [](auto& a, auto& b) {
-            return a.second > b.second;
-        });
-
-        // Write top 10 candidates to file
-        std::ofstream outfile(filename);
-        if (!outfile.is_open()) {
-            std::cerr << "Error: Could not open " << filename << " for writing." << std::endl;
-            return;
-        }
-
-        outfile << "--- DECODER RESULTS (Top Candidates) ---\n";
-        for (int i = 0; i < std::min(10, (int)sorted_results.size()); ++i) {
-            std::string candidate_msg = "";
-            for (uint8_t c : sorted_results[i].first) {
-                if (c >= 32 && c <= 126) candidate_msg += (char)c; // Only printable
-                else candidate_msg += '?';
-            }
-            outfile << "Confidence: " << sorted_results[i].second 
-                    << " | Message: " << candidate_msg << "\n";
-        }
-        outfile.close();
-        std::cout << "Results saved to: bin/" << filename << std::endl;
-    }
-    // Inside class Decoder...
     std::vector<uint8_t> get_best_candidate() {
         std::map<std::vector<uint8_t>, int> counter;
         std::random_device rd;
@@ -115,7 +65,7 @@ public:
         std::iota(indices.begin(), indices.end(), 0);
 
         // Speed: 5000 samples is usually enough for small blocks (N=24)
-        for (int i = 0; i < block_limit; ++i) {
+        for (int i = 0; i < INTER_LIMIT; ++i) {
             std::shuffle(indices.begin(), indices.end(), g);
             std::vector<uint8_t> pts, vals;
             for (int j = 0; j < k; ++j) {
