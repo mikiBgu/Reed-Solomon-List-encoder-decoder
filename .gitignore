@@ -1,4 +1,5 @@
-__pycache__/
+python/__pycache__/
 .vscode/
-decoding_output.txt
-fast_output.txt
+python/decoding_output.txt
+python/fast_output.txt
+cpp/bin/
