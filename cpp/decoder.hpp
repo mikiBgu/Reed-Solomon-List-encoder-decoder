@@ -1,6 +1,7 @@
 #ifndef DECODER_HPP
 #define DECODER_HPP
 
+// Speed: 5000 samples is usually enough for small blocks (N=24)
 #define INTER_LIMIT 5000
 
 #include "gf256.hpp"
@@ -64,7 +65,7 @@ public:
         std::vector<int> indices(n);
         std::iota(indices.begin(), indices.end(), 0);
 
-        // Speed: 5000 samples is usually enough for small blocks (N=24)
+
         for (int i = 0; i < INTER_LIMIT; ++i) {
             std::shuffle(indices.begin(), indices.end(), g);
             std::vector<uint8_t> pts, vals;

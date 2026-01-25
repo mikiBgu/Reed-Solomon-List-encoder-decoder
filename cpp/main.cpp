@@ -3,7 +3,6 @@
 #include <string>
 #include <thread>
 #include <atomic>
-//#include <mutex>
 #include <iomanip>
 #include "gf256.hpp"
 #include "polynomial.hpp"
@@ -11,23 +10,16 @@
 #include "corruptor.hpp"
 #include "block_manager.hpp"
 
-// Helper to print hex for encoded data
-// void print_hex(const std::vector<uint8_t>& data) {
-//     for (auto b : data) {
-//         std::cout << std::hex << std::setw(2) << std::setfill('0') << (int)b << " ";
-//     }
-//     std::cout << std::dec << std::endl;
-// }
-
 int main() {
     GF256 field;
     Corruptor corruptor(field);
+    int number_of_errors_per_block = 4;
     
     // 1. Original String
     std::string long_message = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Donec in venenatis lectus. Ut vitae nisl id felis hendrerit faucibus. Vivamus venenatis luctus nisi, in rhoncus tellus volutpat ut. Donec vitae leo ligula. Etiam eget consequat elit, id aliquet tortor. Cras vitae pretium nulla. Cras facilisis leo vitae lacinia rutrum. Sed volutpat magna quis ante tincidunt placerat. Donec id velit ut purus dapibus porttitor. Duis commodo, ligula vel gravida placerat, mi arcu euismod diam, in viverra leo diam ut elit. Morbi vehicula, urna posuere fringilla efficitur, augue odio finibus dolor, quis pretium est urna ut est. Phasellus ultrices, dui placerat rutrum faucibus, orci nisl vehicula sem, id tempus velit tortor quis lectus. Vivamus tellus est, faucibus ut mollis sit amet, faucibus vel neque.";
     std::cout << "Original String: " << long_message << "\n" << std::endl;
     
-    int K = 16, N = 24; // Small blocks for clear printing
+    int K = 16, N = K + (2 * number_of_errors_per_block); // Small blocks for clear printing
     std::vector<uint8_t> eval_points(N);
     for(int i = 0; i < N; ++i) eval_points[i] = i;
 
@@ -41,9 +33,7 @@ int main() {
         std::vector<uint8_t> codeword;
         for (uint8_t p : eval_points) codeword.push_back(poly.evaluate(p));
         all_encoded.push_back(codeword);
-        
-        // std::cout << "Encoded Block " << i << ": ";
-        // print_hex(codeword);
+
     }
 
     // 3. Multithreaded Decoding
@@ -51,7 +41,6 @@ int main() {
     
     std::vector<std::string> results(all_encoded.size());
     std::atomic<size_t> current_block_idx(0);
-    //std::mutex cout_mutex;
 
     auto worker = [&]() {
         while (true) {
@@ -60,7 +49,7 @@ int main() {
 
             // Simulating received data with errors
             std::vector<uint8_t> received = all_encoded[i];
-            corruptor.random_errors(received, 4); 
+            corruptor.random_errors(received, number_of_errors_per_block); 
 
             Decoder decoder(received, field, N, K, eval_points);
             std::vector<uint8_t> decoded_coeffs = decoder.get_best_candidate();
@@ -72,10 +61,6 @@ int main() {
 
             results[i] = block_str;
 
-            // {
-            //     std::lock_guard<std::mutex> lock(cout_mutex);
-            //     std::cout << "Decoded Block " << i << " -> \"" << block_str << "\"" << std::endl;
-            // }
         }
     };
 
