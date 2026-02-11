@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <iostream>
 
+// Represents a term x^deg_x * y^deg_y in the bivariate polynomial Q(x,y)
 struct Monomial
 {
     int deg_x;
@@ -21,12 +22,15 @@ private:
 public:
     SudanInterpolator(const GF256 &f) : field(f) {}
 
+    // Finds the coefficients of a bivariate polynomial Q(x,y) such that Q(xi, yi) = 0
     std::pair<std::vector<Monomial>, std::vector<uint8_t>> interpolate(
         const std::vector<uint8_t> &x_coords,
         const std::vector<uint8_t> &y_coords,
         int n,
         int k)
     {
+        // 1. Monomial Selection based on (1, k-1) weighted degree
+        // We select enough monomials such that unknowns > constraints (n)
         std::vector<Monomial> monomials;
         int max_y_degree = std::ceil(std::sqrt(2.0 * n / k)) + 1;
         int target_num_monomials = n + 1;
@@ -35,16 +39,21 @@ public:
         {
             for (int b = 0; b <= max_y_degree; ++b)
             {
+                // Weighted degree calculation: deg = deg_x + deg_y * (k-1)
                 int a = D - b * (k - 1);
                 if (a >= 0)
                     monomials.push_back({a, b});
             }
         }
+        // Trim to exact size needed (slightly more than n)
         if (monomials.size() > (size_t)target_num_monomials)
             monomials.resize(target_num_monomials);
 
         int m_cols = monomials.size();
         int m_rows = n;
+
+        // 2. Matrix Construction for the linear system M * c = 0
+        // Row i enforces the constraint: sum(coeff_j * x_i^a * y_i^b) = 0
         std::vector<std::vector<uint8_t>> matrix(m_rows, std::vector<uint8_t>(m_cols));
 
         for (int i = 0; i < m_rows; ++i)
@@ -57,11 +66,13 @@ public:
             }
         }
 
+        // 3. Gaussian Elimination to find the Null Space (Kernel)
         int pivot_row = 0;
         std::vector<int> col_pivot_map(m_cols, -1);
 
         for (int j = 0; j < m_cols && pivot_row < m_rows; ++j)
         {
+            // Find pivot in current column
             int sel = -1;
             for (int i = pivot_row; i < m_rows; ++i)
             {
@@ -72,8 +83,9 @@ public:
                 }
             }
             if (sel == -1)
-                continue;
+                continue; // Column is free (no pivot)
 
+            // Swap rows and normalize pivot
             std::swap(matrix[pivot_row], matrix[sel]);
             col_pivot_map[j] = pivot_row;
 
@@ -81,6 +93,7 @@ public:
             for (int k_col = j; k_col < m_cols; ++k_col)
                 matrix[pivot_row][k_col] = field.mul(matrix[pivot_row][k_col], inv);
 
+            // Eliminate other rows
             for (int i = 0; i < m_rows; ++i)
             {
                 if (i != pivot_row && matrix[i][j] != 0)
@@ -96,7 +109,10 @@ public:
             pivot_row++;
         }
 
+        // 4. Back Substitution to extract coefficients
         std::vector<uint8_t> solution(m_cols, 0);
+
+        // Find the last free column (variable) and set it to 1 to ensure non-trivial solution
         int free_col = -1;
         for (int j = m_cols - 1; j >= 0; --j)
         {
@@ -109,7 +125,9 @@ public:
 
         if (free_col != -1)
         {
-            solution[free_col] = 1;
+            solution[free_col] = 1; // Set arbitrary value for free variable
+
+            // Solve for dependent variables
             for (int j = free_col - 1; j >= 0; --j)
             {
                 if (col_pivot_map[j] != -1)
