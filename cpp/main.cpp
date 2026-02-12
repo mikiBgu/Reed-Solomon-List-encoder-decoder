@@ -5,41 +5,93 @@
 #include "decoder.hpp"
 #include "corruptor.hpp"
 
+void print_decoded_list(const std::vector<std::vector<uint8_t>>& candidate_list) {
+    std::cout << "\n--- Decoding Results (" << candidate_list.size() << " candidates found) ---" << std::endl;
+    
+    for (size_t i = 0; i < candidate_list.size(); ++i) {
+        std::string candidate_str = "";
+        for (uint8_t byte : candidate_list[i]) {
+            // Filter out null terminators if your polynomial padding adds them
+            if (byte != 0) {
+                candidate_str += static_cast<char>(byte);
+            }
+        }
+        std::cout << "[" << i << "]: " << candidate_str << std::endl;
+    }
+    std::cout << "------------------------------------------\n" << std::endl;
+}
+
 int main() {
     GF256 field;
     Corruptor corruptor(field);
 
     // 1. Original String
-    std::string long_message = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Donec in venenatis lectus. Ut vitae nisl id felis hendrerit faucibus. Vivamus venenatis luctus nisi, in rhoncus tellus volutpat ut. Donec vitae leo ligula. Etiam eget consequat elit, id aliquet tortor. Cras vitae pretium nulla. Cras facilisis leo vitae lacinia rutrum. Sed volutpat magna quis ante tincidunt placerat. Donec id velit ut purus dapibus porttitor. Duis commodo, ligula vel gravida placerat, mi arcu euismod diam, in viverra leo diam ut elit. Morbi vehicula, urna posuere fringilla efficitur, augue odio finibus dolor, quis pretium est urna ut est. Phasellus ultrices, dui placerat rutrum faucibus, orci nisl vehicula sem, id tempus velit tortor quis lectus. Vivamus tellus est, faucibus ut mollis sit amet, faucibus vel neque.";
+    std::string long_message = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Donec in venenatis lectus. Ut vitae nisl id felis hendrerit faucibus. Vivamus venenatis luctus nisi, in rhoncus tellus volutpat ut. Donec vitae leo ligula. Etiam eget consequat elit.";
     std::cout << "Original String: " << long_message << "\n" << std::endl;
 
+    // // 2. Start Encoding
+    // std::cout << "--- Starting Encoding ---" << std::endl;
+
+    // // Convert string to vector of uint8_t
+    // std::vector<uint8_t> message_bytes(long_message.begin(), long_message.end());
+
+    // // Now pass the vector to the constructor
+    // Polynomial poly(message_bytes, field);
+
+    // // Use size_t for the loop to fix the -Wsign-compare warning
+    // std::vector<uint8_t> eval_points(long_message.length());
+    // for (size_t i = 0; i < long_message.length(); ++i) {
+    //     eval_points[i] = static_cast<uint8_t>(i);
+    // }
+
+    // std::vector<uint8_t> codeword;
+    // for (uint8_t p : eval_points) codeword.push_back(poly.evaluate(p));
+
+    // // 3. Simulate Received Data with Errors
+    // std::cout << "\n--- Simulating Received Data with Errors ---" << std::endl;
+    // std::vector<uint8_t> received = codeword;
+    // corruptor.random_errors(received, 4);
+
+    // Decoder decoder(received, field, long_message.length(), long_message.length() + 4, eval_points);
     // 2. Start Encoding
-    std::cout << "--- Starting Encoding ---" << std::endl;
-    Polynomial poly(long_message, field);
-    std::vector<uint8_t> eval_points(long_message.length());
-    for (int i = 0; i < long_message.length(); ++i) eval_points[i] = i;
+    std::vector<uint8_t> message_bytes(long_message.begin(), long_message.end());
+    int k = message_bytes.size(); // The degree is k-1
+    int n = k + 10; // Let's add more redundancy (parity bytes)
 
-    std::vector<uint8_t> codeword;
-    for (uint8_t p : eval_points) codeword.push_back(poly.evaluate(p));
+    Polynomial poly(message_bytes, field);
 
-    // 3. Simulate Received Data with Errors
-    std::cout << "\n--- Simulating Received Data with Errors ---" << std::endl;
-    std::vector<uint8_t> received = codeword;
-    corruptor.random_errors(received, 4);
-
-    // 4. Decoding
-    Decoder decoder(received, field, long_message.length(), long_message.length() + 4, eval_points);
-    std::vector<uint8_t> decoded_coeffs = decoder.get_best_candidate();
-
-    // Reconstructing the decoded string
-    std::string block_str = "";
-    for (uint8_t c : decoded_coeffs) {
-        if (c != 0) block_str += (char)c;
+    // Use points 1 to n (avoiding 0 helps with some Sudan edge cases)
+    std::vector<uint8_t> eval_points(n);
+    std::vector<uint8_t> codeword(n);
+    for (size_t i = 0; i < n; ++i) {
+        eval_points[i] = static_cast<uint8_t>(i + 1); 
+        codeword[i] = poly.evaluate(eval_points[i]);
     }
 
-    // 5. Final Reconstructed Result
-    std::cout << "\n--- Final Result ---" << std::endl;
-    std::cout << "Decoded String: " << block_str << std::endl;
+    // 3. Simulate Errors
+    std::vector<uint8_t> received = codeword;
+    corruptor.random_errors(received, 2); // Start with 2 errors to verify it works
+
+    // 4. Correct Parameters
+    Decoder decoder(received, field, n, k, eval_points);
+
+    // Get the full list instead of just the best one
+    std::vector<std::vector<uint8_t>> all_candidates = decoder.get_list();
+
+    // Use our new helper function
+    print_decoded_list(all_candidates);
+
+    //5. Final Reconstructed Result (Still using the best candidate for the final print)
+    if (!all_candidates.empty()) {
+        std::string best_str = "";
+        for (uint8_t c : all_candidates[0]) {
+            if (c != 0) best_str += (char)c;
+        }
+        std::cout << "Final Reconstructed Result: " << best_str << std::endl;
+    } else {
+        std::cout << "Decoding failed: No candidates found." << std::endl;
+    }
 
     return 0;
 }
+

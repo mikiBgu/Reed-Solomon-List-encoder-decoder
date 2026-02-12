@@ -35,7 +35,7 @@ public:
         int max_y_degree = std::ceil(std::sqrt(2.0 * n / k)) + 1;
         int target_num_monomials = n + 1;
 
-        for (int D = 0; monomials.size() < (size_t)target_num_monomials + 5; ++D)
+        for (int D = 0; monomials.size() < (size_t)target_num_monomials + 2; ++D)
         {
             for (int b = 0; b <= max_y_degree; ++b)
             {

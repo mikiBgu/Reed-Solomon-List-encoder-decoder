@@ -4,69 +4,64 @@
 #include "gf256.hpp"
 #include "sudan_interpolator.hpp"
 #include "sudan_root_finder.hpp"
-#include "polynomial.hpp" // For re-encoding check
+#include "polynomial.hpp"
 #include <vector>
 #include <string>
 #include <algorithm>
-#include <iostream>
 
-class Decoder
-{
+class Decoder {
 private:
     std::vector<uint8_t> codeword;
     const GF256 &field;
     int n, k;
     std::vector<uint8_t> eval_points;
 
+    // Helper to calculate Hamming distance between a candidate and the codeword
+    int calculate_errors(const std::vector<uint8_t>& candidate) {
+        Polynomial poly(candidate, field);
+        int errors = 0;
+        for (int i = 0; i < n; ++i) {
+            if (poly.evaluate(eval_points[i]) != codeword[i]) {
+                errors++;
+            }
+        }
+        return errors;
+    }
+
 public:
     Decoder(const std::vector<uint8_t> &cw, const GF256 &f, int n_val, int k_val, const std::vector<uint8_t> &pts)
         : codeword(cw), field(f), n(n_val), k(k_val), eval_points(pts) {}
 
-    std::vector<uint8_t> get_best_candidate()
-    {
-        // Finding Q(X, Y)
+    // Returns all valid candidate messages found by the Sudan algorithm,
+    // sorted by their distance from the received codeword (best first).
+    std::vector<std::vector<uint8_t>> get_list() {
         SudanInterpolator interpolator(field);
         auto [monomials, coeffs] = interpolator.interpolate(eval_points, codeword, n, k);
 
-        // Finding each message
         SudanRootFinder finder(field);
         std::vector<std::vector<uint8_t>> candidates = finder.find_roots(monomials, coeffs, k);
 
-        // Minimum Distance Decoding
-        std::vector<uint8_t> best_candidate;
-        int min_errors = n + 1; // A large starting value
-
-        // If no solution is found, we will return a vector full of zeros
-        if (candidates.empty())
-            return std::vector<uint8_t>(k, 0);
-
-        for (const auto &candidate : candidates)
-        {
-            // We will re-encode the candidate to check the distance from the word
-            // The candidate is the list of coeff's. We will turn it into a poly' and substitute points
-            Polynomial poly(candidate, field);
-            int errors = 0;
-            for (int i = 0; i < n; ++i)
-            {
-                uint8_t val = poly.evaluate(eval_points[i]);
-                if (val != codeword[i])
-                {
-                    errors++;
-                }
-            }
-
-            if (errors < min_errors)
-            {
-                min_errors = errors;
-                best_candidate = candidate;
-            }
+        if (candidates.empty()) {
+            return {}; 
         }
 
-        // If there is no plausible candidate, we will return the first as default
-        if (best_candidate.empty() && !candidates.empty())
-            return candidates[0];
+        // Sort candidates based on error count (Minimum Distance Decoding)
+        std::sort(candidates.begin(), candidates.end(), [this](const auto& a, const auto& b) {
+            return calculate_errors(a) < calculate_errors(b);
+        });
 
-        return best_candidate;
+        return candidates;
+    }
+
+    // Returns the 0'th (best) element, or a zero-vector if none found.
+    std::vector<uint8_t> get_best_candidate() {
+        auto list = get_list();
+        
+        if (list.empty()) {
+            return std::vector<uint8_t>(k, 0);
+        }
+
+        return list[0];
     }
 };
 
