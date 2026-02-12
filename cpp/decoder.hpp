@@ -1,86 +1,72 @@
 #ifndef DECODER_HPP
 #define DECODER_HPP
 
-// Speed: 5000 samples is usually enough for small blocks (N=24)
-#define INTER_LIMIT 5000
-
 #include "gf256.hpp"
+#include "sudan_interpolator.hpp"
+#include "sudan_root_finder.hpp"
+#include "polynomial.hpp" // For re-encoding check
 #include <vector>
 #include <string>
-#include <map>
 #include <algorithm>
-#include <random>
 #include <iostream>
-#include <fstream>
-#include <numeric>
 
-class Decoder {
+class Decoder
+{
 private:
     std::vector<uint8_t> codeword;
-    const GF256& field;
+    const GF256 &field;
     int n, k;
     std::vector<uint8_t> eval_points;
 
-    // Helper: GF256 Lagrange Interpolation
-    // Returns the coefficients of the polynomial passing through (pts, vals)
-    std::vector<uint8_t> gf_lagrange(const std::vector<uint8_t>& pts, const std::vector<uint8_t>& vals) {
-        int len = pts.size();
-        std::vector<uint8_t> poly_acc(len, 0);
-
-        for (int i = 0; i < len; ++i) {
-            std::vector<uint8_t> basis = {1};
-            uint8_t denom = 1;
-
-            for (int j = 0; j < len; ++j) {
-                if (i == j) continue;
-                
-                // Construct basis: basis = basis * (x + pts[j])
-                std::vector<uint8_t> next_basis(basis.size() + 1, 0);
-                for (size_t l = 0; l < basis.size(); ++l) {
-                    // x term
-                    next_basis[l + 1] = field.add(next_basis[l + 1], basis[l]);
-                    // constant term
-                    next_basis[l] = field.add(next_basis[l], field.mul(basis[l], pts[j]));
-                }
-                basis = next_basis;
-                denom = field.mul(denom, field.add(pts[i], pts[j]));
-            }
-
-            uint8_t scale = field.div(vals[i], denom);
-            for (int l = 0; l < len; ++l) {
-                poly_acc[l] = field.add(poly_acc[l], field.mul(basis[l], scale));
-            }
-        }
-        return poly_acc;
-    }
-
 public:
-    Decoder(const std::vector<uint8_t>& cw, const GF256& f, int n_val, int k_val, const std::vector<uint8_t>& pts)
+    Decoder(const std::vector<uint8_t> &cw, const GF256 &f, int n_val, int k_val, const std::vector<uint8_t> &pts)
         : codeword(cw), field(f), n(n_val), k(k_val), eval_points(pts) {}
-        
-    std::vector<uint8_t> get_best_candidate() {
-        std::map<std::vector<uint8_t>, int> counter;
-        std::random_device rd;
-        std::mt19937 g(rd());
-        std::vector<int> indices(n);
-        std::iota(indices.begin(), indices.end(), 0);
 
+    std::vector<uint8_t> get_best_candidate()
+    {
+        // Finding Q(X, Y)
+        SudanInterpolator interpolator(field);
+        auto [monomials, coeffs] = interpolator.interpolate(eval_points, codeword, n, k);
 
-        for (int i = 0; i < INTER_LIMIT; ++i) {
-            std::shuffle(indices.begin(), indices.end(), g);
-            std::vector<uint8_t> pts, vals;
-            for (int j = 0; j < k; ++j) {
-                pts.push_back(eval_points[indices[j]]);
-                vals.push_back(codeword[indices[j]]);
+        // Finding each message
+        SudanRootFinder finder(field);
+        std::vector<std::vector<uint8_t>> candidates = finder.find_roots(monomials, coeffs, k);
+
+        // Minimum Distance Decoding
+        std::vector<uint8_t> best_candidate;
+        int min_errors = n + 1; // A large starting value
+
+        // If no solution is found, we will return a vector full of zeros
+        if (candidates.empty())
+            return std::vector<uint8_t>(k, 0);
+
+        for (const auto &candidate : candidates)
+        {
+            // We will re-encode the candidate to check the distance from the word
+            // The candidate is the list of coeff's. We will turn it into a poly' and substitute points
+            Polynomial poly(candidate, field);
+            int errors = 0;
+            for (int i = 0; i < n; ++i)
+            {
+                uint8_t val = poly.evaluate(eval_points[i]);
+                if (val != codeword[i])
+                {
+                    errors++;
+                }
             }
-            counter[gf_lagrange(pts, vals)]++;
+
+            if (errors < min_errors)
+            {
+                min_errors = errors;
+                best_candidate = candidate;
+            }
         }
 
-        // Find the entry with the highest count
-        auto best = std::max_element(counter.begin(), counter.end(),
-            [](const auto& a, const auto& b) { return a.second < b.second; });
+        // If there is no plausible candidate, we will return the first as default
+        if (best_candidate.empty() && !candidates.empty())
+            return candidates[0];
 
-        return best->first;
+        return best_candidate;
     }
 };
 
