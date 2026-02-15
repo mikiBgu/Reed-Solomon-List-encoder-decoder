@@ -29,13 +29,13 @@ int main() {
     Corruptor corruptor(field);
 
     // 1. Original String
-    std::string long_message = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Donec in venenatis lectus. Ut vitae nisl id felis hendrerit faucibus. Vivamus venenatis luctus nisi, in rhoncus tellus volutpat ut. Donec vitae leo ligula. Etiam eget consequat elit.";
+    std::string long_message = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Vestibulum molestie tristique ornare. Praesent mauris dui, dapibus vitae lectus in, blandit consectetur ligula. Donec condimentum porta mauris at ullamcorper. Ut at eros eget tellus finibus blandit eget vel diam. Nam a malesuada diam, sed egestas mi. Etiam id vehicula nunc. Fusce ullamcorper, velit eu laoreet molestie, nisl lacus cursus justo, at mollis justo turpis in lorem. Duis commodo tellus mi, nec efficitur orci faucibus et. Quisque porta rhoncus augue ac pulvinar. Aenean nec iaculis odio. Curabitur eu purus mollis, molestie urna a, laoreet urna.";
     std::cout << "Original String: " << long_message << "\n" << std::endl;
 
     // 2. Split into Blocks
     // We use a block size (k) that leaves room for parity within the 255-limit.
-    size_t k = 40; 
-    size_t n = 160; // 40 bytes of redundancy per block
+    size_t k = 10; 
+    size_t n = 30; // 40 bytes of redundancy per block
     auto blocks = BlockManager::split(long_message, k);
 
     // Define evaluation points once (1 to n)
@@ -54,7 +54,7 @@ int main() {
 
         // 3. Simulate Errors (e.g., 8 errors per block)
         std::vector<uint8_t> received = codeword;
-        corruptor.random_errors(received, 28);
+        corruptor.random_errors(received, 10);
 
         // 4. Decode
         Decoder decoder(received, field, n, k, eval_points);
