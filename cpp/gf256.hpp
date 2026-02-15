@@ -43,6 +43,14 @@ public:
             return 0;
         return exp[log[a] + 255 - log[b]];
     }
+
+    uint8_t pow(uint8_t a, int b) const
+    {
+        if (a == 0) return (b == 0) ? 1 : 0; // 0^0 = 1, 0^n = 0
+        if (b == 0) return 1;
+        uint32_t exp_idx = (static_cast<uint32_t>(log[a]) * b) % 255;
+        return exp[exp_idx];
+    }
 };
 
 #endif

@@ -60,8 +60,8 @@ public:
         {
             for (int j = 0; j < m_cols; ++j)
             {
-                uint8_t val_x = power(x_coords[i], monomials[j].deg_x);
-                uint8_t val_y = power(y_coords[i], monomials[j].deg_y);
+                uint8_t val_x = field.pow(x_coords[i], monomials[j].deg_x);
+                uint8_t val_y = field.pow(y_coords[i], monomials[j].deg_y);
                 matrix[i][j] = field.mul(val_x, val_y);
             }
         }
@@ -144,12 +144,6 @@ public:
     }
 
 private:
-    uint8_t power(uint8_t base, int exp)
-    {
-        uint8_t res = 1;
-        for (int i = 0; i < exp; ++i)
-            res = field.mul(res, base);
-        return res;
-    }
+
 };
 #endif

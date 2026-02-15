@@ -9,7 +9,7 @@ class BlockManager
 public:
     static std::vector<std::vector<uint8_t>> split(const std::string &text, size_t blockSize)
     {
-        std::vector<std::vector<uint8_t>> blocks;
+        std::vector<std::vector<uint8_t>> splitWord;
         for (size_t i = 0; i < text.length(); i += blockSize)
         {
             size_t end = std::min(i + blockSize, text.length());
@@ -17,9 +17,9 @@ public:
             // Padding if the last block is too small
             while (block.size() < blockSize)
                 block.push_back(0);
-            blocks.push_back(block);
+            splitWord.push_back(block);
         }
-        return blocks;
+        return splitWord;
     }
 };
 
