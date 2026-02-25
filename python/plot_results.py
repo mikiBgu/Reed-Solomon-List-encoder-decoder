@@ -2,7 +2,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 
 # 1. Read the output from the C++ program
-df = pd.read_csv('simulation_results.txt')
+df = pd.read_csv('../cpp/simulation_results.txt')
 
 # 2. Find all the unique codeword lengths (n values)
 n_values = df['n'].unique()
