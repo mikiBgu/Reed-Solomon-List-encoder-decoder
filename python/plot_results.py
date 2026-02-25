@@ -1,52 +1,77 @@
 import pandas as pd
 import matplotlib.pyplot as plt
+import os
 
-# 1. Read the output from the C++ program
+# 1. Read the diverse output
 df = pd.read_csv('../cpp/simulation_results.txt')
 
-# 2. Find all the unique codeword lengths (n values)
-n_values = df['n'].unique()
+# 2. Identify all tested data lengths
+lengths = df['data_length'].unique()
 
-print("Generating graphs...")
+print(f"Detected message lengths: {lengths}")
 
-# 3. Create a separate image for each 'n'
-for n_val in n_values:
-    # Filter the data for just this 'n'
-    subset_n = df[df['n'] == n_val]
+for msg_len in lengths:
+    # Filter data for this specific message length
+    df_len = df[df['data_length'] == msg_len]
     
-    plt.figure(figsize=(12, 5))
+    # Create a subfolder for this length to keep things organized
+    folder_name = f'../cpp/results_len_{msg_len}'
+    if not os.path.exists(folder_name):
+        os.makedirs(folder_name)
 
-    # Graph 1: Success Rate vs Errors
-    plt.subplot(1, 2, 1)
-    # Plot a line for each 'k' value
-    for k_val in subset_n['k'].unique():
-        subset_k = subset_n[subset_n['k'] == k_val]
-        plt.plot(subset_k['errors'], subset_k['success_rate'] * 100, marker='o', linewidth=2, label=f'Block Size (k) = {k_val}')
+    n_values = df_len['n'].unique()
 
-    plt.title(f'Decoding Success Rate (Codeword Length n={n_val})')
-    plt.xlabel('Number of Errors per Block')
-    plt.ylabel('Success Rate (%)')
-    plt.legend()
-    plt.grid(True)
-    plt.ylim(-5, 105)
+    for n_val in n_values:
+        subset_n = df_len[df_len['n'] == n_val]
+        plt.figure(figsize=(18, 6))
 
-    # Graph 2: List Size vs Errors
-    plt.subplot(1, 2, 2)
-    # Plot a line for each 'k' value
-    for k_val in subset_n['k'].unique():
-        subset_k = subset_n[subset_n['k'] == k_val]
-        plt.plot(subset_k['errors'], subset_k['avg_candidates'], marker='s', linewidth=2, label=f'Block Size (k) = {k_val}')
+        # Graph 1: Success Rate + RS Limit
+        plt.subplot(1, 3, 1)
+        for k_val in subset_n['k'].unique():
+            subset_k = subset_n[subset_n['k'] == k_val]
+            line, = plt.plot(subset_k['errors'], subset_k['success_rate'] * 100, 
+                             marker='o', linewidth=2, label=f'k={k_val}')
+            
+            rs_limit = subset_k['standard_rs_limit'].iloc[0]
+            plt.axvline(x=rs_limit, color=line.get_color(), linestyle='--', alpha=0.4)
 
-    plt.title(f'Average Candidate List Size (n={n_val})')
-    plt.xlabel('Number of Errors per Block')
-    plt.ylabel('Avg Candidates Found')
-    plt.legend()
-    plt.grid(True)
+        plt.title(f'Success Rate (n={n_val}, Data Len={msg_len})\nDotted = Standard RS Limit')
+        plt.xlabel('Errors per Block')
+        plt.ylabel('Success Rate (%)')
+        plt.legend()
+        plt.grid(True, alpha=0.3)
+        plt.ylim(-5, 105)
 
-    # 4. Save the figure
-    filename = f'decoding_graphs_n{n_val}.png'
-    plt.tight_layout()
-    plt.savefig(filename)
-    print(f"Saved: {filename}")
+        # Graph 2: List Size
+        plt.subplot(1, 3, 2)
+        for k_val in subset_n['k'].unique():
+            subset_k = subset_n[subset_n['k'] == k_val]
+            plt.plot(subset_k['errors'], subset_k['avg_candidates'], 
+                     marker='s', linewidth=2, label=f'k={k_val}')
 
-plt.show()
+        plt.title(f'Avg Candidate List Size (n={n_val})')
+        plt.xlabel('Errors per Block')
+        plt.ylabel('Candidates')
+        plt.legend()
+        plt.grid(True, alpha=0.3)
+
+        # Graph 3: Decoding Time
+        plt.subplot(1, 3, 3)
+        for k_val in subset_n['k'].unique():
+            subset_k = subset_n[subset_n['k'] == k_val]
+            plt.plot(subset_k['errors'], subset_k['avg_decode_time_ms'], 
+                     marker='^', linewidth=2, label=f'k={k_val}')
+
+        plt.title(f'Avg Time per Block (n={n_val})')
+        plt.xlabel('Errors per Block')
+        plt.ylabel('Time (ms)')
+        plt.legend()
+        plt.grid(True, alpha=0.3)
+
+        # Save into the specific folder
+        filename = f'{folder_name}/analysis_n{n_val}.png'
+        plt.tight_layout()
+        plt.savefig(filename)
+        plt.close()
+
+print(f"Done! All graphs are saved in the '../cpp/results_len_X' folders.")
