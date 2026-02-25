@@ -1,83 +1,121 @@
 #include <iostream>
 #include <vector>
+#include <string>
+#include <fstream>
 #include "gf256.hpp"
 #include "block_manager.hpp"
 #include "polynomial.hpp"
 #include "decoder.hpp"
 #include "corruptor.hpp"
 
+struct SingleTestResult
+{
+    bool success;
+    double avg_candidates_per_block;
+};
 
-void print_decoded_list(const std::vector<std::vector<uint8_t>>& candidate_list) {
-    std::cout << "\n--- Decoding Results (" << candidate_list.size() << " candidates found) ---" << std::endl;
-    
-    for (size_t i = 0; i < candidate_list.size(); ++i) {
-        std::string candidate_str = "";
-        for (uint8_t byte : candidate_list[i]) {
-            // Filter out null terminators if your polynomial padding adds them
-            if (byte != 0) {
-                candidate_str += static_cast<char>(byte);
-            }
-        }
-        std::cout << "[" << i << "]: " << candidate_str << std::endl;
-    }
-    std::cout << "------------------------------------------\n" << std::endl;
-}
+struct AggregatedResult
+{
+    double success_rate;
+    double overall_avg_candidates;
+};
 
-
-int main() {
-    GF256 field;
-    Corruptor corruptor(field);
-
-    // 1. Original String
-    std::string long_message = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Vestibulum molestie tristique ornare. Praesent mauris dui, dapibus vitae lectus in, blandit consectetur ligula. Donec condimentum porta mauris at ullamcorper. Ut at eros eget tellus finibus blandit eget vel diam. Nam a malesuada diam, sed egestas mi. Etiam id vehicula nunc. Fusce ullamcorper, velit eu laoreet molestie, nisl lacus cursus justo, at mollis justo turpis in lorem. Duis commodo tellus mi, nec efficitur orci faucibus et. Quisque porta rhoncus augue ac pulvinar. Aenean nec iaculis odio. Curabitur eu purus mollis, molestie urna a, laoreet urna.";
-    std::cout << "Original String: " << long_message << "\n" << std::endl;
-
-    // 2. Split into Blocks
-    // We use a block size (k) that leaves room for parity within the 255-limit.
-    size_t k = 10; 
-    size_t n = 30; // 40 bytes of redundancy per block
-    auto blocks = BlockManager::split(long_message, k);
-
-    // Define evaluation points once (1 to n)
+// Runs a single encoding/decoding cycle
+SingleTestResult run_single_test(const std::string &message, size_t k, size_t n, size_t errors, GF256 &field, Corruptor &corruptor)
+{
+    auto blocks = BlockManager::split(message, k);
     std::vector<uint8_t> eval_points(n);
-    for (size_t i = 0; i < n; ++i) eval_points[i] = static_cast<uint8_t>(i + 1);
+    for (size_t i = 0; i < n; ++i)
+        eval_points[i] = static_cast<uint8_t>(i + 1);
 
-    std::string final_reconstructed = "";
+    bool all_blocks_success = true;
+    int total_candidates = 0;
 
-    std::cout << "--- Processing " << blocks.size() << " Blocks ---" << std::endl;
-
-    for (size_t b = 0; b < blocks.size(); ++b) {
-        // Encode
+    for (size_t b = 0; b < blocks.size(); ++b)
+    {
         Polynomial poly(blocks[b], field);
         std::vector<uint8_t> codeword;
-        for (uint8_t p : eval_points) codeword.push_back(poly.evaluate(p));
+        for (uint8_t p : eval_points)
+            codeword.push_back(poly.evaluate(p));
 
-        // 3. Simulate Errors (e.g., 8 errors per block)
         std::vector<uint8_t> received = codeword;
-        corruptor.random_errors(received, 10);
+        corruptor.random_errors(received, errors);
 
-        // 4. Decode
         Decoder decoder(received, field, n, k, eval_points);
         std::vector<std::vector<uint8_t>> candidates = decoder.get_list();
 
-        print_decoded_list(candidates);
+        total_candidates += candidates.size();
+        if (candidates.empty())
+            all_blocks_success = false;
+    }
 
-        std::cout << "Block " << b << ": " << candidates.size() << " candidates found.";
+    double avg_candidates = blocks.empty() ? 0 : static_cast<double>(total_candidates) / blocks.size();
+    return {all_blocks_success, avg_candidates};
+}
 
-        if (!candidates.empty()) {
-            // Reconstruct string from the best candidate
-            for (uint8_t c : candidates[0]) {
-                if (c != 0) final_reconstructed += (char)c;
+// Runs 50 times and averages
+AggregatedResult run_multiple_tests(int iterations, const std::string &message, size_t k, size_t n, size_t errors, GF256 &field, Corruptor &corruptor)
+{
+    int success_count = 0;
+    double sum_avg_candidates = 0;
+
+    for (int i = 0; i < iterations; ++i)
+    {
+        SingleTestResult res = run_single_test(message, k, n, errors, field, corruptor);
+        if (res.success)
+            success_count++;
+        sum_avg_candidates += res.avg_candidates_per_block;
+    }
+
+    return {static_cast<double>(success_count) / iterations, sum_avg_candidates / iterations};
+}
+
+int main()
+{
+    GF256 field;
+    Corruptor corruptor(field);
+
+    std::string test_message = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. "
+                               "Donec in venenatis lectus. Ut vitae nisl id felis hendrerit faucibus. "
+                               "Vivamus venenatis luctus nisi, in rhoncus tellus volutpat ut.";
+
+    int iterations = 50;
+
+    // 1. Define the varieties you want to test!
+    std::vector<size_t> k_values = {2, 4, 6};                               // Block sizes
+    std::vector<size_t> n_values = {40, 60, 80};                            // Codeword lengths
+    std::vector<size_t> error_rates = {10, 15, 20, 25, 30, 35, 40, 45, 50}; // Error amounts
+
+    std::ofstream outfile("simulation_results.txt");
+    outfile << "k,n,errors,success_rate,avg_candidates\n";
+
+    std::cout << "Running massive simulation grid...\n";
+
+    // 2. The Nested Loops
+    for (size_t k : k_values)
+    {
+        for (size_t n : n_values)
+        {
+            for (size_t errors : error_rates)
+            {
+
+                // Skip impossible setups (you can't have more errors than the codeword length)
+                // We also skip if errors are extremely close to n to avoid infinite/crashing math
+                if (errors >= n - 2)
+                    continue;
+
+                std::cout << "Testing k=" << k << ", n=" << n << ", errors=" << errors << "... " << std::flush;
+
+                AggregatedResult res = run_multiple_tests(iterations, test_message, k, n, errors, field, corruptor);
+
+                outfile << k << "," << n << "," << errors << "," << res.success_rate << "," << res.overall_avg_candidates << "\n";
+
+                std::cout << "Success: " << (res.success_rate * 100) << "% (Avg Cands: " << res.overall_avg_candidates << ")\n";
             }
-            std::cout << " (Success)" << std::endl;
-        } else {
-            std::cout << " (Failed!)" << std::endl;
         }
     }
 
-    // 5. Final Result
-    std::cout << "\n--- Final Result ---" << std::endl;
-    std::cout << "Decoded String: " << final_reconstructed << std::endl;
-
+    outfile.close();
+    std::cout << "\nFinished! Dataset saved to simulation_results.txt\n";
     return 0;
 }
