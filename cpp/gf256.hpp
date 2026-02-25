@@ -30,26 +30,32 @@ public:
 
     inline uint8_t mul(uint8_t a, uint8_t b) const
     {
-        if (a == 0 || b == 0) return 0;
+        if (a == 0 || b == 0)
+            return 0;
         return exp_table[log_table[a] + log_table[b]];
     }
 
     inline uint8_t div(uint8_t a, uint8_t b) const
     {
-        if (b == 0) throw std::runtime_error("Division by zero");
-        if (a == 0) return 0;
+        if (b == 0)
+            throw std::runtime_error("Division by zero");
+        if (a == 0)
+            return 0;
         return exp_table[log_table[a] + 255 - log_table[b]];
     }
 
     // New optimized math function for the interpolator
-    inline uint8_t log_mul(uint8_t log_a, uint8_t log_b) const {
+    inline uint8_t log_mul(uint8_t log_a, uint8_t log_b) const
+    {
         return exp_table[log_a + log_b];
     }
 
     uint8_t pow(uint8_t a, int b) const
     {
-        if (a == 0) return (b == 0) ? 1 : 0;
-        if (b == 0) return 1;
+        if (a == 0)
+            return (b == 0) ? 1 : 0;
+        if (b == 0)
+            return 1;
         return exp_table[(static_cast<uint32_t>(log_table[a]) * b) % 255];
     }
 };

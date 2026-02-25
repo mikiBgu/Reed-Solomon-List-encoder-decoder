@@ -1,22 +1,21 @@
-# Define the compiler and flags
 CXX = g++
 CXXFLAGS = -Wall -Wextra -std=c++17 -O3 -pthread
-
-# Define the output directory and target name
 BIN_DIR = bin
-TARGET = $(BIN_DIR)/rs_codec
 
-# Source files
-SRCS = main.cpp
+# Targets
+DEMO_TARGET = $(BIN_DIR)/rs_demo
+STATS_TARGET = $(BIN_DIR)/rs_stats
 
-# Default rule
-all: $(TARGET)
+all: $(DEMO_TARGET) $(STATS_TARGET)
 
-# Rule to build the executable
-$(TARGET): $(SRCS)
+$(DEMO_TARGET): main.cpp
 	@mkdir -p $(BIN_DIR)
-	$(CXX) $(CXXFLAGS) -o $(TARGET) $(SRCS)
+	$(CXX) $(CXXFLAGS) -o $(DEMO_TARGET) main.cpp
 
-# Rule to clean up the bin directory
+# The Statistics Generator (formerly main.cpp)
+$(STATS_TARGET): generate_stats.cpp
+	@mkdir -p $(BIN_DIR)
+	$(CXX) $(CXXFLAGS) -o $(STATS_TARGET) generate_stats.cpp
+
 clean:
 	rm -rf $(BIN_DIR)

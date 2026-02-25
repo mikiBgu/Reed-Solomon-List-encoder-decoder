@@ -12,7 +12,6 @@ public:
     const GF256 &field;
 
     Polynomial(const std::vector<uint8_t> &c, const GF256 &f) : coeffs(c), field(f) {}
-    
 
     // Static helper to match Python's from_string
     static Polynomial from_string(const std::string &text, const GF256 &field)
